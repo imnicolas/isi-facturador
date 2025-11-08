@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sistema de Facturación AFIP - Facturas Tipo B</title>
+    <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🧾 Sistema de Facturación AFIP</h1>
+            <p class="subtitle">Facturación Tipo B - Alquileres</p>
+        </header>
+
+        <!-- Sección de Estado del Sistema -->
+        <section class="status-section">
+            <h2>📊 Estado del Sistema</h2>
+            <div class="status-grid">
+                <div class="status-card" id="apiStatus">
+                    <div class="status-icon">🌐</div>
+                    <div class="status-text">
+                        <h3>API</h3>
+                        <p class="status-value">Verificando...</p>
+                    </div>
+                </div>
+                <div class="status-card" id="authStatus">
+                    <div class="status-icon">🔐</div>
+                    <div class="status-text">
+                        <h3>Autenticación AFIP</h3>
+                        <p class="status-value">No verificado</p>
+                    </div>
+                </div>
+                <div class="status-card" id="configStatus">
+                    <div class="status-icon">⚙️</div>
+                    <div class="status-text">
+                        <h3>Configuración</h3>
+                        <p class="status-value">Cargando...</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Sección de Carga de Excel -->
+        <section class="upload-section">
+            <h2>📤 Cargar Archivo Excel</h2>
+            <div class="upload-card">
+                <div class="upload-area" id="uploadArea">
+                    <div class="upload-icon">📄</div>
+                    <p class="upload-text">Arrastra un archivo Excel aquí o haz clic para seleccionar</p>
+                    <p class="upload-hint">Archivos soportados: .xlsx, .xls</p>
+                    <input type="file" id="fileInput" accept=".xlsx,.xls" hidden>
+                    <button class="btn btn-primary" id="selectFileBtn">Seleccionar Archivo</button>
+                </div>
+                
+                <div id="fileInfo" class="file-info" style="display: none;">
+                    <div class="file-details">
+                        <p><strong>Archivo seleccionado:</strong> <span id="fileName"></span></p>
+                        <p><strong>Tamaño:</strong> <span id="fileSize"></span></p>
+                    </div>
+                    <button class="btn btn-success" id="processBtn">Procesar Facturas</button>
+                    <button class="btn btn-secondary" id="cancelBtn">Cancelar</button>
+                </div>
+
+                <div id="processingInfo" class="processing-info" style="display: none;">
+                    <div class="spinner"></div>
+                    <p>Procesando facturas...</p>
+                    <p class="processing-details" id="processingDetails"></p>
+                </div>
+            </div>
+
+            <div class="template-section">
+                <p>¿No tienes un archivo Excel? <a href="#" id="downloadTemplateBtn" class="link">Descarga la plantilla aquí</a></p>
+            </div>
+        </section>
+
+        <!-- Sección de Resultados -->
+        <section class="results-section" id="resultsSection" style="display: none;">
+            <h2>📋 Resultados de Facturación</h2>
+            <div class="results-summary">
+                <div class="result-card success-card">
+                    <h3><span id="successCount">0</span></h3>
+                    <p>Facturas Exitosas</p>
+                </div>
+                <div class="result-card error-card">
+                    <h3><span id="errorCount">0</span></h3>
+                    <p>Facturas Fallidas</p>
+                </div>
+                <div class="result-card total-card">
+                    <h3><span id="totalCount">0</span></h3>
+                    <p>Total Procesadas</p>
+                </div>
+            </div>
+
+            <div class="results-table-container">
+                <h3>Detalle de Facturas</h3>
+                <table class="results-table" id="resultsTable">
+                    <thead>
+                        <tr>
+                            <th>Estado</th>
+                            <th>Fila Excel</th>
+                            <th>N° Comprobante</th>
+                            <th>CAE</th>
+                            <th>Vencimiento CAE</th>
+                            <th>Documento</th>
+                            <th>Observaciones</th>
+                        </tr>
+                    </thead>
+                    <tbody id="resultsTableBody">
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="results-actions">
+                <button class="btn btn-primary" id="newProcessBtn">Procesar Otro Archivo</button>
+                <button class="btn btn-secondary" id="exportResultsBtn">Exportar Resultados</button>
+            </div>
+        </section>
+
+        <!-- Sección de Factura Individual -->
+        <section class="individual-section">
+            <h2>📝 Crear Factura Individual</h2>
+            <div class="form-card">
+                <form id="individualInvoiceForm">
+                    <div class="form-grid">
+                        <div class="form-group">
+                            <label for="docNumber">Número de Documento (CUIT)</label>
+                            <input type="text" id="docNumber" required placeholder="20123456789">
+                        </div>
+                        <div class="form-group">
+                            <label for="totalAmount">Importe Total</label>
+                            <input type="number" id="totalAmount" step="0.01" required placeholder="12100.00">
+                        </div>
+                        <div class="form-group">
+                            <label for="netAmount">Importe Neto</label>
+                            <input type="number" id="netAmount" step="0.01" required placeholder="10000.00">
+                        </div>
+                        <div class="form-group">
+                            <label for="ivaAmount">Importe IVA (21%)</label>
+                            <input type="number" id="ivaAmount" step="0.01" required placeholder="2100.00">
+                        </div>
+                        <div class="form-group">
+                            <label for="serviceFrom">Fecha Servicio Desde</label>
+                            <input type="date" id="serviceFrom" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="serviceTo">Fecha Servicio Hasta</label>
+                            <input type="date" id="serviceTo" required>
+                        </div>
+                    </div>
+                    <div class="form-actions">
+                        <button type="submit" class="btn btn-success">Crear Factura</button>
+                        <button type="reset" class="btn btn-secondary">Limpiar Formulario</button>
+                    </div>
+                </form>
+            </div>
+        </section>
+
+        <!-- Footer -->
+        <footer>
+            <p>Sistema de Facturación AFIP - Ambiente: <strong>Homologación</strong></p>
+            <p>Web Services SOAP: WSAA + WSFEv1</p>
+        </footer>
+    </div>
+
+    <script src="/static/app.js"></script>
+</body>
+</html>
