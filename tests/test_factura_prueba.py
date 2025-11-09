@@ -1,6 +1,12 @@
 """
 Script de prueba rápida para procesar el Excel de prueba y crear una factura
 """
+import sys
+from pathlib import Path
+
+# Agregar el directorio raíz al path
+sys.path.insert(0, str(Path(__file__).parent.parent))
+
 from services.excel_processor import excel_processor_service
 from services.facturacion import facturacion_service
 

@@ -23,7 +23,8 @@ class FacturacionService:
             session = Session()
             session.verify = True
             transport = Transport(session=session)
-            self.client = Client(wsdl=config.WSFEV1_WSDL, transport=transport)
+            wsdl_url = config.get_wsdl_url()
+            self.client = Client(wsdl=wsdl_url, transport=transport)
         except Exception as e:
             raise Exception(f"Error al inicializar cliente WSFEv1: {str(e)}")
     
@@ -225,8 +226,8 @@ class FacturacionService:
                     cbtes_list.append(cbte_asoc)
                 detalle.CbtesAsoc = {'CbteAsoc': cbtes_list}
             
-            # Agregar IVA si corresponde (OBLIGATORIO para tipo B, no para tipo C)
-            if importe_iva > 0:
+            # Agregar IVA (OBLIGATORIO si importe_neto > 0, incluso para tipo B con Cons. Final)
+            if importe_neto > 0:
                 AlicIva = self.client.get_type('ns0:AlicIva')
                 iva_items = []
                 
@@ -240,13 +241,22 @@ class FacturacionService:
                         )
                         iva_items.append(iva_item)
                 else:
-                    # Por defecto, usar IVA 21% sobre el importe neto
-                    iva_item = AlicIva(
-                        Id=5,  # 21%
-                        BaseImp=importe_neto,
-                        Importe=importe_iva
-                    )
-                    iva_items.append(iva_item)
+                    # Si hay IVA, usar alícuota 21%
+                    if importe_iva > 0:
+                        iva_item = AlicIva(
+                            Id=5,  # 21%
+                            BaseImp=importe_neto,
+                            Importe=importe_iva
+                        )
+                        iva_items.append(iva_item)
+                    else:
+                        # Si no hay IVA (Consumidor Final), usar alícuota 3 (0%)
+                        iva_item = AlicIva(
+                            Id=3,  # 0%
+                            BaseImp=importe_neto,
+                            Importe=0.00
+                        )
+                        iva_items.append(iva_item)
                 
                 # Crear el contenedor de IVA
                 detalle.Iva = {'AlicIva': iva_items}

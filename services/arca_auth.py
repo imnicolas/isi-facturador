@@ -17,8 +17,8 @@ class ARCAAuth:
         self.wsid = config.AFIP_WSID
         self.sdk_url = config.AFIP_SDK_URL
         self.access_token = config.AFIP_SDK_ACCESS_TOKEN
-        self.cert_path = config.CERT_PATH
-        self.key_path = config.KEY_PATH
+        self.cert_path = config.get_cert_path()
+        self.key_path = config.get_key_path()
         
         # Cache del token
         self._token = None

@@ -11,6 +11,50 @@ class ExcelProcessorService:
     """Servicio para procesar archivos Excel"""
     
     @staticmethod
+    def _convertir_fecha(fecha) -> str:
+        """
+        Convierte una fecha a formato YYYYMMDD para AFIP
+        
+        Args:
+            fecha: Puede ser pd.Timestamp, str (DD/MM/YYYY o YYYYMMDD), o datetime
+            
+        Returns:
+            str: Fecha en formato YYYYMMDD
+        """
+        if pd.isna(fecha):
+            return ""
+        
+        # Si es Timestamp de pandas o datetime
+        if isinstance(fecha, (pd.Timestamp, datetime)):
+            return fecha.strftime("%Y%m%d")
+        
+        # Si es string
+        fecha_str = str(fecha).strip()
+        
+        # Si ya está en formato YYYYMMDD
+        if len(fecha_str) == 8 and fecha_str.isdigit():
+            return fecha_str
+        
+        # Si está en formato DD/MM/YYYY
+        if "/" in fecha_str:
+            try:
+                dt = datetime.strptime(fecha_str, "%d/%m/%Y")
+                return dt.strftime("%Y%m%d")
+            except ValueError:
+                pass
+        
+        # Si está en formato YYYY-MM-DD
+        if "-" in fecha_str:
+            try:
+                dt = datetime.strptime(fecha_str, "%Y-%m-%d")
+                return dt.strftime("%Y%m%d")
+            except ValueError:
+                pass
+        
+        # Si no se puede parsear, devolver vacío
+        return ""
+    
+    @staticmethod
     def validar_columnas_requeridas(df: pd.DataFrame) -> tuple[bool, List[str]]:
         """
         Valida que el Excel tenga las columnas requeridas
@@ -23,6 +67,7 @@ class ExcelProcessorService:
         """
         columnas_requeridas = [
             "numero_documento",
+            "razon_social",
             "importe_neto",
             "importe_total",
             "condicion_iva_receptor"  # OBLIGATORIO según RG 5616
@@ -58,20 +103,62 @@ class ExcelProcessorService:
             for idx, row in df.iterrows():
                 factura = {
                     "numero_documento": str(row["numero_documento"]).strip(),
-                    "importe_neto": float(row["importe_neto"]),
+                    "razon_social": str(row["razon_social"]).strip(),
                     "importe_total": float(row["importe_total"]),
                     "condicion_iva_receptor": int(row["condicion_iva_receptor"]),  # OBLIGATORIO
                 }
+                
+                # Leer primero TODOS los importes del Excel
+                importe_neto_excel = float(row["importe_neto"]) if pd.notna(row.get("importe_neto")) else 0.00
+                importe_iva_excel = float(row.get("importe_iva", 0)) if "importe_iva" in df.columns and pd.notna(row.get("importe_iva")) else 0.00
+                importe_exento_excel = float(row.get("importe_exento", 0)) if "importe_exento" in df.columns and pd.notna(row.get("importe_exento")) else 0.00
+                
+                # Procesar alícuota IVA ANTES de asignar los importes
+                # Si la alícuota es "Exento", mover importe_neto a importe_exento
+                if "alicuota_iva" in df.columns and pd.notna(row.get("alicuota_iva")):
+                    alicuota = str(row["alicuota_iva"]).strip().lower()
+                    if alicuota in ["exento"]:
+                        # Si dice "Exento", el importe_neto debe ir a importe_exento
+                        if importe_neto_excel > 0 and importe_exento_excel == 0:
+                            importe_exento_excel = importe_neto_excel
+                            importe_neto_excel = 0.00
+                            importe_iva_excel = 0.00
+                
+                # Asignar los importes procesados
+                factura["importe_neto"] = importe_neto_excel
+                factura["importe_iva"] = importe_iva_excel
+                factura["importe_exento"] = importe_exento_excel
                 
                 # Campos opcionales con valores por defecto
                 if "tipo_documento" in df.columns and pd.notna(row.get("tipo_documento")):
                     factura["tipo_documento"] = int(row["tipo_documento"])
                 
-                if "importe_iva" in df.columns and pd.notna(row.get("importe_iva")):
-                    factura["importe_iva"] = float(row["importe_iva"])
+                if "domicilio" in df.columns and pd.notna(row.get("domicilio")):
+                    factura["domicilio"] = str(row["domicilio"]).strip()
                 
-                if "importe_exento" in df.columns and pd.notna(row.get("importe_exento")):
-                    factura["importe_exento"] = float(row["importe_exento"])
+                if "email" in df.columns and pd.notna(row.get("email")):
+                    factura["email"] = str(row["email"]).strip()
+                
+                if "condicion_venta" in df.columns and pd.notna(row.get("condicion_venta")):
+                    factura["condicion_venta"] = str(row["condicion_venta"]).strip()
+                
+                if "codigo" in df.columns and pd.notna(row.get("codigo")):
+                    factura["codigo"] = str(row["codigo"]).strip()
+                
+                if "descripcion" in df.columns and pd.notna(row.get("descripcion")):
+                    factura["descripcion"] = str(row["descripcion"]).strip()
+                
+                if "producto_servicio" in df.columns and pd.notna(row.get("producto_servicio")):
+                    factura["producto_servicio"] = str(row["producto_servicio"]).strip()
+                
+                if "cantidad" in df.columns and pd.notna(row.get("cantidad")):
+                    factura["cantidad"] = float(row["cantidad"])
+                
+                if "unidad_medida" in df.columns and pd.notna(row.get("unidad_medida")):
+                    factura["unidad_medida"] = str(row["unidad_medida"]).strip()
+                
+                if "precio_unitario" in df.columns and pd.notna(row.get("precio_unitario")):
+                    factura["precio_unitario"] = float(row["precio_unitario"])
                 
                 if "importe_no_gravado" in df.columns and pd.notna(row.get("importe_no_gravado")):
                     factura["importe_no_gravado"] = float(row["importe_no_gravado"])
@@ -85,34 +172,32 @@ class ExcelProcessorService:
                 if "punto_venta" in df.columns and pd.notna(row.get("punto_venta")):
                     factura["punto_venta"] = int(row["punto_venta"])
                 
-                # Fechas (formato YYYYMMDD)
-                if "fecha" in df.columns and pd.notna(row.get("fecha")):
+                # Fechas (convertir a formato YYYYMMDD para AFIP)
+                if "fecha_emision" in df.columns and pd.notna(row.get("fecha_emision")):
+                    fecha = row["fecha_emision"]
+                    factura["fecha"] = ExcelProcessorService._convertir_fecha(fecha)
+                elif "fecha" in df.columns and pd.notna(row.get("fecha")):
                     fecha = row["fecha"]
-                    if isinstance(fecha, pd.Timestamp):
-                        factura["fecha"] = fecha.strftime("%Y%m%d")
-                    else:
-                        factura["fecha"] = str(fecha)
+                    factura["fecha"] = ExcelProcessorService._convertir_fecha(fecha)
                 
-                if "fecha_servicio_desde" in df.columns and pd.notna(row.get("fecha_servicio_desde")):
+                # Período de servicio (desde/hasta)
+                if "periodo_facturado_desde" in df.columns and pd.notna(row.get("periodo_facturado_desde")):
+                    fecha = row["periodo_facturado_desde"]
+                    factura["fecha_servicio_desde"] = ExcelProcessorService._convertir_fecha(fecha)
+                elif "fecha_servicio_desde" in df.columns and pd.notna(row.get("fecha_servicio_desde")):
                     fecha = row["fecha_servicio_desde"]
-                    if isinstance(fecha, pd.Timestamp):
-                        factura["fecha_servicio_desde"] = fecha.strftime("%Y%m%d")
-                    else:
-                        factura["fecha_servicio_desde"] = str(fecha)
+                    factura["fecha_servicio_desde"] = ExcelProcessorService._convertir_fecha(fecha)
                 
-                if "fecha_servicio_hasta" in df.columns and pd.notna(row.get("fecha_servicio_hasta")):
+                if "periodo_facturado_hasta" in df.columns and pd.notna(row.get("periodo_facturado_hasta")):
+                    fecha = row["periodo_facturado_hasta"]
+                    factura["fecha_servicio_hasta"] = ExcelProcessorService._convertir_fecha(fecha)
+                elif "fecha_servicio_hasta" in df.columns and pd.notna(row.get("fecha_servicio_hasta")):
                     fecha = row["fecha_servicio_hasta"]
-                    if isinstance(fecha, pd.Timestamp):
-                        factura["fecha_servicio_hasta"] = fecha.strftime("%Y%m%d")
-                    else:
-                        factura["fecha_servicio_hasta"] = str(fecha)
+                    factura["fecha_servicio_hasta"] = ExcelProcessorService._convertir_fecha(fecha)
                 
                 if "fecha_vencimiento_pago" in df.columns and pd.notna(row.get("fecha_vencimiento_pago")):
                     fecha = row["fecha_vencimiento_pago"]
-                    if isinstance(fecha, pd.Timestamp):
-                        factura["fecha_vencimiento_pago"] = fecha.strftime("%Y%m%d")
-                    else:
-                        factura["fecha_vencimiento_pago"] = str(fecha)
+                    factura["fecha_vencimiento_pago"] = ExcelProcessorService._convertir_fecha(fecha)
                 
                 # Moneda
                 if "moneda" in df.columns and pd.notna(row.get("moneda")):
